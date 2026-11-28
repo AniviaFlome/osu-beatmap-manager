@@ -2,30 +2,29 @@
 
 ## Project overview
 
-`obm` — a .NET 8 CLI tool (Spectre.Console.Cli) for exporting osu!lazer beatmap collections from a local Realm database to CSV, and importing them back by downloading `.osz` files and sending them to osu!lazer.
+`obm` — a Rust CLI tool (`clap`) for exporting osu!lazer beatmap collections from a local `client.realm` database to CSV, and importing them back by downloading `.osz` files and sending them to osu!lazer.
 
-## Build & run
+## Build, test & run
 
 ```bash
-dotnet build src/obm
-dotnet run --project src/obm -- export          # export collections
-dotnet run --project src/obm -- import file.csv # import from CSV
+nix-shell --run "cargo test"
+nix-shell --run "cargo build --release"
+nix-shell --run "cargo run -- export"             # export collections
+nix-shell --run "cargo run -- import file.csv"    # import from CSV
 ```
 
-No solution file exists. The single csproj is at `src/obm/obm.csproj`.
+A Nix dev shell is provided in `shell.nix`. It builds and caches `realm-core` v14.14.0 (with `REALM_ENABLE_SYNC=OFF` and `REALM_ENABLE_ENCRYPTION=OFF`) and exports `REALM_CORE_DIR` and `LIBCLANG_PATH` for `crates/realm-sys`.
 
-**Required SDK**: `dotnet-sdk_8` specifically (not just `dotnet-sdk`). A Nix dev shell is provided in `shell.nix`.
+## Workspace layout
 
-## No tests
-
-There is no test project or test runner configured.
+- `Cargo.toml` — Workspace root + `obm` binary crate (`src/main.rs`, `src/models.rs`, `src/realm_reader.rs`, `src/exporter.rs`, `src/importer.rs`).
+- `crates/realm-sys/` — Thin `bindgen` FFI crate linking statically against `realm-core`'s C API (`librealm-ffi-static.a`, `librealm-object-store.a`, `librealm-parser.a`, `librealm.a`).
 
 ## Key architectural notes
 
-- **Realm + Fody weaving**: Models in `Models.cs` inherit from `RealmObject`. The Fody weaver (`FodyWeavers.xml`) runs at build time. Edits to `Models.cs` require a full rebuild for weaving to take effect.
-- **Schema version hack in `Exporter.cs`**: The code intentionally opens the Realm with `SchemaVersion = 0` to trigger an exception whose message contains the real schema version. This is not a bug — do not "fix" it.
+- **Dynamic read-only Realm access (`src/realm_reader.rs`)**: Opens `client.realm` with `RLM_SCHEMA_MODE_IMMUTABLE` and a no-op scheduler (`realm_scheduler_new`), looking up classes and properties dynamically by name. No hardcoded schema version is needed.
 - **Download mirror**: Hardcoded to `catboy.best` (`/d/{setId}`). The `DownloadLink` field in the CSV uses this mirror.
-- **osu! binary detection**: The `import` command searches PATH for executables named `osu!`, `osu-lazer`, or `osu-lazer-bin`.
+- **osu! binary detection**: The `import` command searches `PATH` (via `which`) for executables named `osu!`, `osu-lazer`, or `osu-lazer-bin`.
 
 ## Gitignored outputs
 

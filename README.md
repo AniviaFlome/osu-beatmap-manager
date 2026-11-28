@@ -3,41 +3,42 @@
 Import and export your osu!lazer beatmaps.
 
 ## What it does
-- **Exporting**: Reads your local `client.realm` database and creates csv file containing beatmaps.
-- **Importing**: Download `.osz` files from beatmap mirrors and import them into osu!lazer.
-
+- **Exporting**: Reads your local `client.realm` database (via `realm-core`'s C API) and creates a CSV file containing beatmaps and collections.
+- **Importing**: Downloads `.osz` files from beatmap mirrors and sends them directly to osu!lazer.
 
 ## Installation
-1. Clone the repository: 
+1. Clone the repository:
     ```bash
     git clone https://github.com/aniviaflome/osu-beatmap-manager.git
     cd osu-beatmap-manager
     ```
-2. Build the project:
+2. Build the project inside the Nix dev shell (which builds and caches `realm-core` automatically):
     ```bash
-    dotnet build src/obm
+    nix-shell --run "cargo build --release"
     ```
+   The compiled binary is at `target/release/obm`.
+
+   *(Outside Nix, set `REALM_CORE_DIR` to a prefix containing `include/realm.h` + static `realm-core` libs, or `REALM_CORE_SRC_DIR` to a `realm-core` source tree with submodules.)*
 
 ## Usage
-Run the application natively or via Nix.
 
 ### Exporting your Collections
 ```bash
-# Uses default ~/.local/share/osu path
-dotnet run --project src/obm -- export 
+# Uses default ~/.local/share/osu/ path and writes collections.csv
+./target/release/obm export
 
-# Or via Nix Shell:
-nix run nixpkgs#dotnet-sdk_8 -- run --project src/obm -- export
+# Or via Cargo inside nix-shell:
+nix-shell --run "cargo run -- export"
 ```
 
-You can optionally specify a custom database location:
+You can optionally specify a custom output CSV and osu! database directory:
 ```bash
-dotnet run --project src/obm -- export /path/to/my/osu/database output_collections.csv
+./target/release/obm export output_collections.csv --osu-dir /path/to/my/osu/
 ```
-The resulting `collections.csv` provides metadata like Artist, Title, Difficulty, Set ID, and a mirror download link.
+The resulting CSV provides metadata like Artist, Title, Difficulty, StarRating, BPM, CS/AR/OD/HP, Length, Ruleset, Status, Beatmap/Set IDs, MD5, and mirror download/preview links.
 
 ### Importing `.osz` from a CSV
 ```bash
-# Parses the CSV and sends downloads directly to Lazer
-dotnet run --project src/obm -- import collections.csv
+# Parses the CSV and sends downloads directly to osu!lazer
+./target/release/obm import collections.csv
 ```

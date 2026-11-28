@@ -1,0 +1,30 @@
+[workspace]
+members = [".", "crates/realm-sys"]
+resolver = "2"
+
+[package]
+name = "obm"
+version = "0.2.0"
+edition = "2021"
+description = "Export and import osu!lazer beatmap collections via client.realm and CSV"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+console = "0.15"
+csv = "1"
+dirs = "5"
+futures-util = "0.3"
+indicatif = "0.17"
+realm-sys = { path = "crates/realm-sys" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs", "io-util"] }
+uuid = { version = "1", features = ["v4"] }
+which = "7"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
