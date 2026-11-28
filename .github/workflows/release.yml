@@ -8,24 +8,58 @@ on:
 permissions:
   contents: write
 
+env:
+  REALM_CORE_VERSION: "14.14.0"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libclang-dev zlib1g-dev
 
-      - name: Publish self-contained linux-x64 binary
-        run: >
-          dotnet publish src/obm/obm.csproj -c Release -r linux-x64
-          --self-contained -p:PublishSingleFile=true
-          -p:DebugSymbols=false -p:DebugType=none -o dist
+      - name: Cache realm-core static libraries
+        id: cache-realm
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/realm-core-${{ env.REALM_CORE_VERSION }}
+          key: realm-core-${{ env.REALM_CORE_VERSION }}-linux-x64
+
+      - name: Build realm-core (${{ env.REALM_CORE_VERSION }})
+        if: steps.cache-realm.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "v${REALM_CORE_VERSION}" --recursive https://github.com/realm/realm-core.git /tmp/realm-core
+          cmake -S /tmp/realm-core -B /tmp/realm-core/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DREALM_BUILD_LIB_ONLY=ON \
+            -DREALM_ENABLE_SYNC=OFF \
+            -DREALM_ENABLE_ENCRYPTION=OFF \
+            -DREALM_NO_TESTS=ON
+          cmake --build /tmp/realm-core/build --target RealmFFIStatic --parallel
+          PREFIX="$HOME/.cache/realm-core-${REALM_CORE_VERSION}"
+          mkdir -p "$PREFIX/include/realm" "$PREFIX/lib"
+          cp /tmp/realm-core/src/realm.h "$PREFIX/include/"
+          cp /tmp/realm-core/src/realm/error_codes.h "$PREFIX/include/realm/"
+          cp /tmp/realm-core/build/src/realm/object-store/c_api/librealm-ffi-static.a "$PREFIX/lib/"
+          cp /tmp/realm-core/build/src/realm/object-store/librealm-object-store.a "$PREFIX/lib/"
+          cp /tmp/realm-core/build/src/realm/parser/librealm-parser.a "$PREFIX/lib/"
+          cp /tmp/realm-core/build/src/realm/librealm.a "$PREFIX/lib/"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test & build release binary
+        run: |
+          export REALM_CORE_DIR="$HOME/.cache/realm-core-${REALM_CORE_VERSION}"
+          cargo test
+          cargo build --release
 
       - name: Package release tarball
-        run: tar -czvf obm-${{ github.ref_name }}-linux-x64.tar.gz -C dist obm librealm-wrappers.so
+        run: tar -czvf obm-${{ github.ref_name }}-linux-x64.tar.gz -C target/release obm
 
       - name: Create GitHub release
         env:
